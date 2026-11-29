@@ -28,4 +28,4 @@ def get_db():
         yield db
     finally:
         db.close()
-
+STORAGE_DIR = os.getenv("STORAGE_DIR", "storage")

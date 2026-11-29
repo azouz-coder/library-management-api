@@ -1,7 +1,7 @@
 import os
 import pytest
 from fastapi.testclient import TestClient
-from app.database import create_db_engine, create_session_factory, get_db
+from app.database import create_db_engine, create_session_factory, get_db, STORAGE_DIR
 from app.models import Base
 from sqlalchemy.orm import Session
 import app.users as users
@@ -235,7 +235,8 @@ def test_upload_file_exists(client,db:Session):
     assert response.status_code == 200
     user = db.get(User,user_id)
     db.expire(user)
-    assert os.path.exists(user.image_profile)
+    full_path = os.path.join(STORAGE_DIR,*user.image_profile.replace("\\","/").split("/"))
+    assert os.path.exists(full_path)
 
 
 def test_upload_file_remove_old_file(client,db:Session):
@@ -279,7 +280,8 @@ def test_upload_file_remove_old_file(client,db:Session):
     assert response2.status_code == 200
     user = db.get(User,user_id)
     db.expire(user)
-    new_image_path = user.image_profile
+    new_image_path = os.path.join(STORAGE_DIR,*user.image_profile.replace("\\","/").split("/"))
+    old_image_path = os.path.join(STORAGE_DIR,*old_image_path.replace("\\","/").split("/"))
 
     assert new_image_path != old_image_path
     assert not os.path.exists(old_image_path)
@@ -296,7 +298,7 @@ def test_upload_db_failure(client, db, monkeypatch):
     app.dependency_overrides[get_db] = lambda: broken_db
 
     # 2) نسجّل الملفات قبل الطلب
-    files_before = set(os.listdir("avatars"))
+    files_before = set(os.listdir(os.path.join(STORAGE_DIR, "avatars")))
 
     # 3) نرسل الصورة
     with open("test_image.jpg", "rb") as f:
@@ -310,6 +312,6 @@ def test_upload_db_failure(client, db, monkeypatch):
 
     # 4) نتحقق
     assert response.status_code == 500
-    assert set(os.listdir("avatars")) == files_before
+    assert set(os.listdir(os.path.join(STORAGE_DIR, "avatars"))) == files_before
 
     app.dependency_overrides.clear()

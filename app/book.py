@@ -8,7 +8,8 @@ from app.crud_book import (
     crud_update_book,
     crud_delete_book,
 )
-from app.database import  get_db
+from app.loggin_config import logging
+from app.database import  get_db,STORAGE_DIR
 from app.tokens import require_admin
 from sqlalchemy.orm import Session
 from app.models import Book
@@ -76,27 +77,38 @@ async def upload_book_image(isbn:str,db:Session=Depends(get_db),file:UploadFile=
             extension=".jpg"
         else:
             extension=".png"
-        path=os.path.join("uploads",f"{uuid.uuid4()}{extension}")
+        UPLOADS_DIR = os.path.join(STORAGE_DIR, "uploads")
+        os.makedirs(UPLOADS_DIR, exist_ok=True)
+        filename = f"{uuid.uuid4()}{extension}"
+        path = os.path.join(UPLOADS_DIR,filename)
+        relative_path = f"uploads/{filename}"
         with open(path , "wb") as f:
             f.write(content)
-        db_updated=False
         try:
             old_image_path=row.image_path
-            row.image_path=path
-            db.commit()
-            db_updated=True
+            old_full_path=None
             if old_image_path is not None:
-                if os.path.exists(old_image_path):
-                    os.remove(old_image_path)
+                old_full_path = os.path.join(STORAGE_DIR,*old_image_path.replace("\\","/").split("/"))
+            row.image_path=relative_path
+
+            db.commit()
         except Exception :
-            if not db_updated:
-                db.rollback()
+            db.rollback()
+            try:
                 if os.path.exists(path):
                     os.remove(path)
-                raise HTTPException(
-                        status_code=500,
-                    detail="It happened a wrong to saved the file in database"
-                )
+            except OSError:
+                logging.exception("Failed to remove the new file")
+            raise HTTPException(
+                    status_code=500,
+                detail="It happened a wrong to saved the file in database"
+            )
+        try:
+            if old_image_path is not None:
+                if os.path.exists(old_full_path):
+                    os.remove(old_full_path)
+        except Exception:
+            logging.exception("Failed to remove the old file")
         return {
             "message":"the file saved successfully"
         }

@@ -20,13 +20,13 @@ from fastapi.security import OAuth2PasswordRequestForm
 from app.login_user import login_user
 from app.security import oauth2_scheme
 from app.tokens import verify_access_token,require_admin,verify_refresh_token,revoke_refresh_token
-from app.database import get_db
+from app.database import get_db,STORAGE_DIR
 from app.email_verification import create_hash_token,send_verification_email,send_password_reset_email
 from app.models import User
 import os
 import uuid
 import hashlib
-
+from app.loggin_config import logging
 
 router=APIRouter(
     prefix="/users",
@@ -97,7 +97,6 @@ async def refresh_token(refresh_token:str,db:Session=Depends(get_db)):
 @router.post("/user/{user_id}/avatars")
 async def uploads_user_profile(user_id:int,file:UploadFile=File(...),current_user=Depends(require_admin),db:Session=Depends(get_db)):
     path=None
-    db_updated=False
     try:
         if file.content_type not in ["image/png","image/jpeg"]:
             raise HTTPException(
@@ -133,27 +132,38 @@ async def uploads_user_profile(user_id:int,file:UploadFile=File(...),current_use
             extension=".png"
         elif file.content_type=="image/jpeg":
             extension=".jpg"
-        path=os.path.join("avatars",f"{uuid.uuid4()}{extension}")
+        AVATARS_PATH = os.path.join(STORAGE_DIR,"avatars")
+        os.makedirs(AVATARS_PATH,exist_ok=True)
+        filename = f"{uuid.uuid4()}{extension}"
+        path=os.path.join(AVATARS_PATH,filename)
+        relative_path = f"avatars/{filename}"
         with open(path, "wb") as f:
             f.write(content)
         old_image=data.image_profile
-        data.image_profile=path
-        db.commit()
-        
-        db_updated=True
+        old_full_path = None
         if old_image is not None:
-            if os.path.exists(old_image):
-                os.remove(old_image)
+            old_full_path = os.path.join(STORAGE_DIR,*old_image.replace("\\","/").split("/"))
+        data.image_profile=relative_path
+        db.commit()
+        try:
+            if old_image is not None:
+                if os.path.exists(old_full_path):
+                    os.remove(old_full_path)
+        except Exception:
+            logging.exception("An error occurred while deleting the old image")
     except HTTPException:
         raise
     except Exception:
-        if not db_updated:
-            db.rollback()
+        logging.exception("An error occurred while processing the file")
+        db.rollback()
+        try:
             if path is not None and os.path.exists(path):
                 os.remove(path)
-            raise HTTPException(
-                status_code=500,
-                detail="It happened a wrong to saved the file in database"
+        except OSError:
+            logging.exception("An error occurred while deleting the new file")
+        raise HTTPException(
+            status_code=500,
+            detail="It happened a wrong to saved the file in database"
                 )
     return {
         "message":"the file saved successfully"
