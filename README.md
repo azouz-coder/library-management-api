@@ -1,24 +1,43 @@
-# Train AI Automation — Library API
+Library Management API
 
-A backend library management API built with FastAPI and PostgreSQL as part of my journey toward AI Automation and AI Agent development.
+A backend library management API built with FastAPI and PostgreSQL. This project was developed as part of my journey toward becoming an AI Automation and AI Agent Engineer.
 
-## Features
+The API is deployed on Railway and includes authentication, book management, borrowing workflows, image storage, and email verification.
+
+Features
+
+Authentication and Users
 
 - User registration and management
-- User authentication with JWT
+- JWT authentication
 - Access and refresh tokens
 - Role-based authorization
-- Email verification
-- Password reset
-- Book CRUD operations
-- Book search and filtering
-- Book image upload
+- Email verification using Resend
+- Password reset through email
+- User avatar uploads
+
+Books and Borrowings
+
+- Create, read, update, and delete books
+- Search and filter books
+- Book image uploads
 - Borrowing and returning books
-- PostgreSQL database with SQLAlchemy and Alembic migrations
+
+Database and Storage
+
+- PostgreSQL database
+- SQLAlchemy ORM
+- Alembic database migrations
+- Persistent file storage for uploaded images
+
+Testing and Deployment
+
 - Automated tests with pytest
+- Docker and Docker Compose
+- Deployment on Railway
 - Environment variables for sensitive configuration
 
-## Tech Stack
+Tech Stack
 
 - Python
 - FastAPI
@@ -27,12 +46,13 @@ A backend library management API built with FastAPI and PostgreSQL as part of my
 - Alembic
 - JWT
 - pytest
-- Git & GitHub
-- python-dotenv
+- Docker
+- Docker Compose
+- Resend API
+- Git and GitHub
 
-## Project Structure
+Project Structure
 
-```
 library-management-api/
 ├── app/
 │   ├── book.py
@@ -53,99 +73,131 @@ library-management-api/
 ├── migrations/
 ├── tests/
 ├── alembic.ini
+├── Dockerfile
+├── docker-compose.yml
 ├── pytest.ini
-├── .gitignore
 ├── requirements.txt
 └── README.md
-```
 
-## Installation
+Installation
 
-Clone the repository and enter the project directory:
+Clone the repository:
 
-```
 git clone https://github.com/azouz-coder/library-management-api.git
 cd library-management-api
-```
 
-Create a virtual environment:
+Create and activate a virtual environment:
 
-```
+Windows:
+
 python -m venv .venv
-```
-
-Activate it on Windows:
-
-```
 .venv\Scripts\activate
-```
 
-Activate it on Linux / macOS:
+Linux / macOS:
 
-```
+python -m venv .venv
 source .venv/bin/activate
-```
 
-Install the dependencies:
+Install dependencies:
 
-```
 pip install -r requirements.txt
-```
 
-## Environment Variables
+Environment Variables
 
-Create a `.env` file in the project root:
+Create a ".env" file in the project root.
 
-```
-SECRET_KEY=change_me
+Example for local development:
+
+SECRET_KEY=your_secret_key
 
 DB_HOST=localhost
 DB_PORT=5432
-DB_NAME=library
+DB_NAME=library_db
 DB_USER=postgres
 DB_PASSWORD=your_db_password
 
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-EMAIL=your_email@gmail.com
-EMAIL_PASSWORD=your_app_password
+RESEND_API_KEY=your_resend_api_key
+EMAIL_FROM=onboarding@resend.dev
 
-# Optional: used to build the links in verification / reset emails
 BASE_URL=http://localhost:8000
-```
+STORAGE_DIR=storage
 
-`SECRET_KEY` is required; the app refuses to start without it. Never commit your real `.env` file.
+- "SECRET_KEY" is required for authentication and token security.
+- "RESEND_API_KEY" is used to send verification and password reset emails.
+- "EMAIL_FROM" specifies the sender address.
+- "BASE_URL" is used to generate links in emails.
+- "STORAGE_DIR" specifies where uploaded files are stored.
 
-## Database Setup
+Never commit your real ".env" file or expose API keys and secrets.
 
-Create an empty PostgreSQL database (the name you set in `DB_NAME`), then create the tables with Alembic:
+Note: Resend's testing domain ("onboarding@resend.dev") is restricted to sending emails to the email address associated with your Resend account. Sending to other recipients requires a verified domain.
 
-```
+Database Setup
+
+Create a PostgreSQL database using the settings in your ".env" file.
+
+Run database migrations:
+
 alembic upgrade head
-```
 
-## Run the API
+Run the API Locally
 
-```
 uvicorn app.main:app --reload
-```
 
-Then open the FastAPI documentation:
+Open the interactive API documentation:
 
 http://127.0.0.1:8000/docs
 
-## Run Tests
+Run with Docker Compose
 
-```
-pytest
-```
+Make sure Docker Desktop is running and your environment variables are configured.
 
-The tests run against a temporary SQLite file, so they do not touch your PostgreSQL database.
+Build and start the services:
 
-The upload tests expect a few sample image files in the project root (`test_image.png`, `test_image.jpg`, `test_image.ico`, `carbon (49).png` and `watsup.jpeg`). They are listed in `.gitignore`, so add your own copies before running those tests.
+docker compose up --build -d
 
-## Purpose
+View running containers:
 
-This project was built to practice backend development fundamentals that are useful for building automation systems and AI-powered applications.
+docker compose ps
 
-The next stages of the learning path will focus on automation, AI APIs, and AI agents.
+View application logs:
+
+docker compose logs -f api
+
+Stop the services:
+
+docker compose down
+
+Database Migrations
+
+To apply the latest migrations:
+
+alembic upgrade head
+
+Run Tests
+
+python -m pytest -v
+
+The tests use a temporary SQLite database and do not modify the PostgreSQL database used by the application.
+
+Some upload tests require sample image files that are listed in ".gitignore". Add the required test images locally before running those tests.
+
+Deployment
+
+The API is deployed on Railway with PostgreSQL.
+
+The deployment includes:
+
+- PostgreSQL database connected to the API service
+- Environment variables configured through Railway
+- Persistent volume mounted at "/app/storage"
+- Book images and user avatars stored in persistent storage
+- Email verification and password reset using the Resend API
+
+The application uses environment-based configuration so local development and deployment can use different database and storage settings.
+
+Purpose
+
+This project helped me develop practical backend engineering skills, including API development, authentication, database management, testing, containerization, deployment, and external API integration.
+
+My next learning stages focus on automation tools, webhooks, AI APIs, and building AI agents.
