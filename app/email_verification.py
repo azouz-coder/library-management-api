@@ -59,7 +59,7 @@ def send_verification_email(email: str, token: str):
 
 
 def send_password_reset_email(email: str, token: str):
-    reset_url = f"{BASE_URL}/users/reset-password?token={token}"
+    reset_url = f"{BASE_URL}/users/reset-password#token={token}"
 
     _send_email(
         email,

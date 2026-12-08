@@ -72,12 +72,12 @@ def test_login_success(client):
 def test_refresh_token(client):
         response=client.post("/users/login",data={"username":"azouz@gmail.com","password":"testazouz"})
         refresh_token=response.json()["refresh_token"]
-        response_refresh_token=client.post("/users/refresh",params={"refresh_token":refresh_token})
+        response_refresh_token=client.post("/users/refresh",json={"refresh_token":refresh_token})
         assert response_refresh_token.status_code == 200
         assert "access_token" in response_refresh_token.json()
         assert "refresh_token" in response_refresh_token.json()
         assert "token_type" in response_refresh_token.json()
-        response_refresh_token=client.post("/users/refresh",params={"refresh_token":refresh_token})
+        response_refresh_token=client.post("/users/refresh",json={"refresh_token":refresh_token})
         assert response_refresh_token.status_code == 401
 def test_refresh_expired_token(client,db:Session):
         response=client.post("/users/login",data={"username":"azouz@gmail.com","password":"testazouz"})
@@ -90,7 +90,7 @@ def test_refresh_expired_token(client,db:Session):
         token = db.execute(stmt).scalars().first()
         token.expire_at=time
         db.commit()
-        response_refresh_token=client.post("/users/refresh",params={"refresh_token":refresh_token})
+        response_refresh_token=client.post("/users/refresh",json={"refresh_token":refresh_token})
         assert response_refresh_token.status_code == 401
 def test_revoke_token(client,db:Session):
         response=client.post("/users/login",data={"username":"azouz@gmail.com","password":"testazouz"})
@@ -102,11 +102,11 @@ def test_revoke_token(client,db:Session):
         token = db.execute(stmt).scalars().first()
         token.revoked = True
         db.commit()
-        response_refresh_token=client.post("/users/refresh",params={"refresh_token":refresh_token})
+        response_refresh_token=client.post("/users/refresh",json={"refresh_token":refresh_token})
         assert response_refresh_token.status_code == 401
        
 def test_refresh_invalid_token(client):
-        response=client.post("/users/refresh",params={"refresh_token":"asdkfjasierpaweorjsdjfkawpeoiruisdf"})
+        response=client.post("/users/refresh",json={"refresh_token":"asdkfjasierpaweorjsdjfkawpeoiruisdf"})
         assert response.status_code == 401
 
 def test_login_wrong_password(client):
@@ -119,7 +119,7 @@ def test_refresh_token_belongs_to_same_user(client):
         client.post("/users/login",data={"username":"azouz@gmail.com","password":"testazouz"})
         response=client.post("/users/login",data={"username":"azouz@gmail.com","password":"testazouz"})
         second_refresh_token=response.json()["refresh_token"]
-        refreshed=client.post("/users/refresh",params={"refresh_token":second_refresh_token})
+        refreshed=client.post("/users/refresh",json={"refresh_token":second_refresh_token})
         assert refreshed.status_code == 200
         headers={"Authorization":f"Bearer {refreshed.json()['access_token']}"}
         me=client.get("/users/me",headers=headers)

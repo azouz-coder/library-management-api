@@ -23,11 +23,11 @@ async def borrow_book(borrow:CreateBorrowing,current_borrowing=Depends(require_a
 async def returned_book(isbn:str,user_id:int,current_borrowing=Depends(require_admin),db=Depends(get_db)):
     return crud_return_book(isbn,user_id,db)
 @router.get('/borrow',response_model=list[ResponseBorrowing])
-async def read_all_borrowing(db=Depends(get_db)):
+async def read_all_borrowing(current_borrowing=Depends(require_admin),db=Depends(get_db)):
     return crud_read_all_borrowing(db)
 
 @router.get("/{id}",response_model=ResponseBorrowing)
-async def read_borrowing(id:int,db=Depends(get_db)):
+async def read_borrowing(id:int,current_borrowing=Depends(require_admin),db=Depends(get_db)):
     return crud_read_borrowing(id,db)
 
 
@@ -36,5 +36,5 @@ async def deleted_register(id:int,current_borrowing=Depends(require_admin),db=De
     return crud_delete_register(id,db)
 
 @router.get("/",response_model=list[ResponseBorrowing])
-async def read_borrowed_books(db=Depends(get_db)):
+async def read_borrowed_books(current_borrowing=Depends(require_admin),db=Depends(get_db)):
     return crud_read_borrowed_books(db)

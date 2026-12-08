@@ -2,9 +2,9 @@ from app.security import hash_password
 from fastapi import HTTPException
 from app.schema import EmailStr
 from datetime import datetime,timezone
-from sqlalchemy import select
+from sqlalchemy import select,update
 from sqlalchemy.orm import Session
-from app.models import User,EmailVerification,PasswordResets
+from app.models import User,EmailVerification,PasswordResets,RefreshTokens
 from app.loggin_config import logger
 
 def crud_create_user(db:Session,user):
@@ -109,6 +109,9 @@ def crud_get_user_email(email:EmailStr,db:Session):
                 detail="Invalid email or password"
             )
         return user
+def crud_find_user_by_email(email:EmailStr,db:Session):
+        stmt = select(User).where(User.email == email)
+        return db.execute(stmt).scalar_one_or_none()
 def crud_creat_verification(user_id: int , token_hash: str , expires_at: datetime,db:Session):
 
     try:
@@ -211,6 +214,7 @@ def new_reset_password(user_id:int,new_password:str,db:Session):
                 detail="User not found"
             )
         user.password  = hash_new_password
+        db.execute(update(RefreshTokens).where(RefreshTokens.user_id==user_id).values(revoked=True))
         db.commit()
     except HTTPException:
         raise

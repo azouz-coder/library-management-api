@@ -298,12 +298,20 @@ def test_read_all_borrowing(client,db):
         assert resoponse_2.status_code==200
         resoponse_3=client.post("/borrowing/",json={"isbn":book["isbn"],"user_id":user_id},headers=headers)
         assert resoponse_3.status_code==200
-        resoponse_4=client.get("/borrowing/borrow")
+        resoponse_4=client.get("/borrowing/borrow",headers=headers)
         assert resoponse_4.status_code==200
         data=resoponse_4.json()
         assert "azouz" == data[0]["name"]
-def test_read_all_borrowing_not_found(client):
-    resoponse=client.get("/borrowing/borrow")
+def admin_headers(db):
+    admin=User(name="admin",email="admin@gmail.com",password="unused",role="admin",is_verified=True)
+    db.add(admin)
+    db.commit()
+    return {"Authorization":f"Bearer {create_access_token(data={'sub':str(admin.id)})}"}
+def test_read_borrowing_requires_login(client):
+    for url in ["/borrowing/borrow","/borrowing/1","/borrowing/"]:
+        assert client.get(url).status_code==401
+def test_read_all_borrowing_not_found(client,db):
+    resoponse=client.get("/borrowing/borrow",headers=admin_headers(db))
     assert resoponse.status_code==404
 def test_read_brrowed_found(client,db):
         user={
@@ -330,12 +338,12 @@ def test_read_brrowed_found(client,db):
         resoponse_3=client.post("/borrowing/",json={"isbn":book["isbn"],"user_id":user_id},headers=headers)
         assert resoponse_3.status_code==200
         row=db.get(Borrowing,user_id)
-        resoponse_4=client.get(f"/borrowing/{row.id}")
+        resoponse_4=client.get(f"/borrowing/{row.id}",headers=headers)
         assert resoponse_4.status_code==200
         data=resoponse_4.json()
         assert "azouz" == data["name"]
-def test_read_borrowed_not_found(client):
-    resoponse=client.get(f"/borrowing/{34}")
+def test_read_borrowed_not_found(client,db):
+    resoponse=client.get(f"/borrowing/{34}",headers=admin_headers(db))
     assert resoponse.status_code==404
 
 

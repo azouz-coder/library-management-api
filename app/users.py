@@ -1,9 +1,9 @@
-from typing import Annotated
-from fastapi import APIRouter,Depends,UploadFile,File,HTTPException,Query
+from fastapi import APIRouter,Depends,UploadFile,File,HTTPException,BackgroundTasks
+from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
-from app.schema import CreateUser,UpdatedUser,ResponseUser,RespondeLogin,EmailStr
+from app.schema import CreateUser,UpdatedUser,ResponseUser,RespondeLogin,EmailStr,ResetPasswordRequest,RefreshRequest,EmailRequest
 from app.crud_user import (
-    crud_get_user_email,
+    crud_find_user_by_email,
     crud_record_password_test,
     crud_verify_token,
     new_reset_password,
@@ -35,22 +35,79 @@ router=APIRouter(
 @router.get("/me",response_model=ResponseUser)
 async def get_me(token:str = Depends(oauth2_scheme),db=Depends(get_db)):
     return verify_access_token(token,db)
+def send_email_safely(send,email,token):
+    try:
+        send(email,token)
+        return True
+    except Exception:
+        logging.exception("Failed to send email")
+        return False
+
 @router.post("/forgot-password")
-async def forgot_password(email:EmailStr,db:Session=Depends(get_db)):
-    user=crud_get_user_email(email,db)
-    token,token_hash,expires_at=create_hash_token()
-    crud_record_password_test(user.id,token_hash,expires_at,db)
-    send_password_reset_email(email,token)
+async def forgot_password(email:EmailStr,background_tasks:BackgroundTasks,db:Session=Depends(get_db)):
+    user=crud_find_user_by_email(email,db)
+    if user is not None:
+        token,token_hash,expires_at=create_hash_token()
+        crud_record_password_test(user.id,token_hash,expires_at,db)
+        background_tasks.add_task(send_email_safely,send_password_reset_email,user.email,token)
     return {
-        "message":"Please wait You will receive an email"
+        "message":"If this email is registered, you will receive a reset link"
     }
+
+@router.post("/resend-verification")
+async def resend_verification(data:EmailRequest,background_tasks:BackgroundTasks,db:Session=Depends(get_db)):
+    user=crud_find_user_by_email(data.email,db)
+    if user is not None and not user.is_verified:
+        token,token_hash,expires_at=create_hash_token()
+        crud_creat_verification(user.id,token_hash,expires_at,db)
+        background_tasks.add_task(send_email_safely,send_verification_email,user.email,token)
+    return {
+        "message":"If this account needs verification, you will receive an email"
+    }
+
+RESET_PASSWORD_PAGE="""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reset password</title>
+</head>
+<body>
+<h1>Reset password</h1>
+<form id="form">
+<label>New password <input id="password" type="password" minlength="8" required></label>
+<button type="submit">Change password</button>
+</form>
+<p id="message"></p>
+<script>
+const token = new URLSearchParams(location.hash.slice(1)).get("token");
+document.getElementById("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const response = await fetch("reset-password", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({token: token, new_password: document.getElementById("password").value})
+  });
+  document.getElementById("message").textContent = response.ok
+    ? "Password changed successfully."
+    : "Could not change the password. Request a new link.";
+});
+</script>
+</body>
+</html>
+"""
+
+@router.get("/reset-password",response_class=HTMLResponse)
+async def reset_password_page():
+    return RESET_PASSWORD_PAGE
+
 @router.post("/reset-password")
-async def reset_password(token:str,new_password:Annotated[str,Query(min_length=8)],db:Session=Depends(get_db)):
+async def reset_password(data:ResetPasswordRequest,db:Session=Depends(get_db)):
     hash_token=hashlib.sha256(
-        token.encode()
+        data.token.encode()
     ).hexdigest()
     user_id,token_hash=crud_verify_token(hash_token,db)
-    new_reset_password(user_id,new_password,db)
+    new_reset_password(user_id,data.new_password,db)
     revoke_token(token_hash,db)
     return {
         "message":"Password changed successfullly"
@@ -72,7 +129,10 @@ async def create_users(user: CreateUser,db:Session=Depends(get_db)):
     user_id= crud_create_user(db,user)
     token,token_hash,expires_at=create_hash_token()
     crud_creat_verification(user_id,token_hash,expires_at,db)
-    send_verification_email(user.email,token)
+    if not send_email_safely(send_verification_email,user.email,token):
+        return {
+            "message":"User created, but the verification email was not sent. Please request a new one"
+        }
     return {
         "message":"User created successfully"
     }
@@ -82,7 +142,7 @@ async def create_users(user: CreateUser,db:Session=Depends(get_db)):
 async def update_users(user_id:int,users:UpdatedUser,crruent_user=Depends(require_admin),db:Session=Depends(get_db)):
     return crud_updated_user(user_id,users,db)
 @router.get("/user/{id}",response_model=ResponseUser)
-async def get_user(id:int,db=Depends(get_db)):
+async def get_user(id:int,current_user=Depends(require_admin),db=Depends(get_db)):
     return crud_read_users(id,db)
 @router.delete("/user/{user_id}")
 async def deleted_user(user_id: int,current_user=Depends(require_admin),db:Session=Depends(get_db)):
@@ -91,9 +151,9 @@ async def deleted_user(user_id: int,current_user=Depends(require_admin),db:Sessi
 async def Login_users(db:Session=Depends(get_db),data: OAuth2PasswordRequestForm=Depends()):
     return login_user(db,data)
 @router.post("/refresh")
-async def refresh_token(refresh_token:str,db:Session=Depends(get_db)):
-    verify_refresh_token(refresh_token,db)
-    return revoke_refresh_token(refresh_token,db)
+async def refresh_token(data:RefreshRequest,db:Session=Depends(get_db)):
+    verify_refresh_token(data.refresh_token,db)
+    return revoke_refresh_token(data.refresh_token,db)
 @router.post("/user/{user_id}/avatars")
 async def uploads_user_profile(user_id:int,file:UploadFile=File(...),current_user=Depends(require_admin),db:Session=Depends(get_db)):
     path=None

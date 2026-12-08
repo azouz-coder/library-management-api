@@ -158,7 +158,7 @@ def reset_data(client,db):
         return user,reset_token[-1]
 def test_reset_password_success(client,reset_data):
     user,token=reset_data
-    response2=client.post("/users/reset-password",params={"token":token,"new_password":"azouzazouz"})
+    response2=client.post("/users/reset-password",json={"token":token,"new_password":"azouzazouz"})
     assert response2.status_code==200
     response3=client.post("/users/login",data={"username":user["email"],"password":"12345678"})
     assert response3.status_code==401
@@ -166,12 +166,12 @@ def test_reset_password_success(client,reset_data):
     assert response4.status_code==200
 def test_reset_password_too_short(client,reset_data):
     user,token=reset_data
-    response=client.post("/users/reset-password",params={"token":token,"new_password":"short"})
+    response=client.post("/users/reset-password",json={"token":token,"new_password":"short"})
     assert response.status_code==422
     response1=client.post("/users/login",data={"username":user["email"],"password":"12345678"})
     assert response1.status_code==200
 def test_reset_invalid_token(client):
-    response1=client.post("/users/reset-password",params={"token":"lskdjhglskdflgjslgjsk","new_password":"azouzazouz"})
+    response1=client.post("/users/reset-password",json={"token":"lskdjhglskdflgjslgjsk","new_password":"azouzazouz"})
     assert response1.status_code==401
 def test_reset_expired_token(client,reset_data,db):
         user,token=reset_data
@@ -181,17 +181,35 @@ def test_reset_expired_token(client,reset_data,db):
         result  = db.execute(stmt).scalar_one_or_none()
         result.expires_at=time
         db.commit()
-        response0=client.post("/users/reset-password",params={"token":token,"new_password":"azouzazouz"})
+        response0=client.post("/users/reset-password",json={"token":token,"new_password":"azouzazouz"})
         assert response0.status_code==401
 def test_reset_password_reuesd_token(client,reset_data):
     user,token=reset_data
-    response=client.post("/users/reset-password",params={"token":token,"new_password":"azouzazouz"})
+    response=client.post("/users/reset-password",json={"token":token,"new_password":"azouzazouz"})
     assert response.status_code==200
-    response0=client.post("/users/reset-password",params={"token":token, "new_password":"abdoabdo"})
+    response0=client.post("/users/reset-password",json={"token":token, "new_password":"abdoabdo"})
     assert response0.status_code==401
+def test_reset_password_revokes_refresh_tokens(client,reset_data):
+    user,token=reset_data
+    login=client.post("/users/login",data={"username":user["email"],"password":user["password"]})
+    client.post("/users/reset-password",json={"token":token,"new_password":"azouzazouz"})
+    response=client.post("/users/refresh",json={"refresh_token":login.json()["refresh_token"]})
+    assert response.status_code==401
+def test_reset_password_page(client):
+    response=client.get("/users/reset-password")
+    assert response.status_code==200
+    assert "text/html" in response.headers["content-type"]
+def test_resend_verification(client):
+    user={"name":"test","email":"test@gmail.com","password":"12345678"}
+    client.post("/users/",json=user)
+    saved_token.clear()
+    response=client.post("/users/resend-verification",json={"email":user["email"]})
+    assert response.status_code==200
+    assert client.get("/users/verify-email",params={"token":saved_token[-1]}).status_code==200
 def test_forgot_password_user_not_found(client):
     response=client.post("/users/forgot-password",params={"email":"azouz@gmail.com"})
-    assert response.status_code==401
+    assert response.status_code==200
+    assert "azouz@gmail.com" not in reset_token
 def test_read_user_id(client,db):
         user={
             "name":"tset",
@@ -203,10 +221,19 @@ def test_read_user_id(client,db):
         stmt = select(User).where(User.email==user["email"])
         result = db.execute(stmt).scalar_one_or_none()
         user_id=result.id
-        response2=client.get(f"/users/user/{user_id}")
+        assert client.get(f"/users/user/{user_id}").status_code==401
+        headers={"Authorization":f"Bearer {create_access_token(data={'sub':str(user_id)})}"}
+        assert client.get(f"/users/user/{user_id}",headers=headers).status_code==403
+        result.role="admin"
+        db.commit()
+        response2=client.get(f"/users/user/{user_id}",headers=headers)
         assert response2.status_code==200
-def test_read_user_id_not_found(client):
-    response=client.get(f"/users/user/{9999999}")
+def test_read_user_id_not_found(client,db):
+    admin=User(name="admin",email="admin@gmail.com",password="unused",role="admin",is_verified=True)
+    db.add(admin)
+    db.commit()
+    headers={"Authorization":f"Bearer {create_access_token(data={'sub':str(admin.id)})}"}
+    response=client.get(f"/users/user/{9999999}",headers=headers)
     assert response.status_code==404
 def test_update_user(client,db):
         user={
