@@ -1,5 +1,5 @@
 from sqlalchemy.orm import DeclarativeBase,Mapped,mapped_column
-from sqlalchemy import String,Integer,Boolean , ForeignKey
+from sqlalchemy import String,Integer,Boolean , ForeignKey,Index,text
 class Base(DeclarativeBase):
     pass
 
@@ -18,8 +18,22 @@ class User(Base):
     role : Mapped[str] = mapped_column(String,nullable=False)
     image_profile : Mapped[str|None] = mapped_column(String,nullable=True)
     is_verified : Mapped[bool] = mapped_column(Boolean,default=False,server_default="false",nullable=False)
+    # Goes up by one whenever the password changes. Access tokens carry the
+    # number they were issued with, so older tokens stop working.
+    token_version : Mapped[int] = mapped_column(Integer,default=0,server_default="0",nullable=False)
 class Borrowing(Base):
     __tablename__="borrowing"
+    # A book can have only one borrowing that is not returned yet. The
+    # database enforces it, so two requests at the same time cannot both win.
+    __table_args__=(
+        Index(
+            "uq_borrowing_active_book",
+            "isbn",
+            unique=True,
+            postgresql_where=text("returned_at IS NULL"),
+            sqlite_where=text("returned_at IS NULL"),
+        ),
+    )
     id : Mapped[int] = mapped_column(Integer,primary_key=True)
     isbn : Mapped[str] = mapped_column(String,ForeignKey("books.isbn",ondelete="CASCADE"),nullable=False)
     user_id : Mapped[int] = mapped_column(Integer,ForeignKey("users.id",ondelete="CASCADE"),nullable=False)

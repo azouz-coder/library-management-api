@@ -27,7 +27,7 @@ def login_user(db:Annotated[Session,Depends(get_db)],data: Annotated[OAuth2Passw
                 status_code=403,
                 detail="Please verify your email"
             )
-        access_token=create_access_token(data={"sub":str(row.id)})
+        access_token=create_access_token(data={"sub":str(row.id)},token_version=row.token_version)
         refresh_token=create_refresh_token(row.id,db)
         logger.info("User login successfully.")
         return {

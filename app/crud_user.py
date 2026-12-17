@@ -215,6 +215,8 @@ def new_reset_password(user_id:int,new_password:str,db:Session):
             )
         user.password  = hash_new_password
         db.execute(update(RefreshTokens).where(RefreshTokens.user_id==user_id).values(revoked=True))
+        # Cancel the access tokens that were issued before this change.
+        db.execute(update(User).where(User.id==user_id).values(token_version=User.token_version+1))
         db.commit()
     except HTTPException:
         raise

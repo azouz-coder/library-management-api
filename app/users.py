@@ -1,4 +1,4 @@
-from fastapi import APIRouter,Depends,UploadFile,File,HTTPException,BackgroundTasks
+from fastapi import APIRouter,Depends,UploadFile,File,HTTPException,BackgroundTasks,Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 from app.schema import CreateUser,UpdatedUser,ResponseUser,RespondeLogin,EmailStr,ResetPasswordRequest,RefreshRequest,EmailRequest
@@ -19,7 +19,20 @@ from app.crud_user import (
 from fastapi.security import OAuth2PasswordRequestForm
 from app.login_user import login_user
 from app.security import oauth2_scheme
-from app.tokens import verify_access_token,require_admin,verify_refresh_token,revoke_refresh_token
+from app.tokens import verify_access_token,require_admin,rotate_refresh_token
+from app.rate_limit import (
+    FORGOT_PASSWORD_EMAIL_LIMIT,
+    FORGOT_PASSWORD_IP_LIMIT,
+    LOGIN_FAILED_EMAIL_LIMIT,
+    LOGIN_IP_LIMIT,
+    RESET_PASSWORD_IP_LIMIT,
+    client_ip,
+    forget,
+    limit_attempts,
+    normalize_email,
+    record_failure,
+    refuse_if_blocked,
+)
 from app.database import get_db,STORAGE_DIR
 from app.email_verification import create_hash_token,send_verification_email,send_password_reset_email
 from app.models import User
@@ -44,7 +57,11 @@ def send_email_safely(send,email,token):
         return False
 
 @router.post("/forgot-password")
-async def forgot_password(email:EmailStr,background_tasks:BackgroundTasks,db:Session=Depends(get_db)):
+async def forgot_password(request:Request,email:EmailStr,background_tasks:BackgroundTasks,db:Session=Depends(get_db)):
+    # The limits apply to any email, known or not, so the answer
+    # never tells whether an account exists.
+    limit_attempts("forgot-ip",client_ip(request),*FORGOT_PASSWORD_IP_LIMIT)
+    limit_attempts("forgot-email",normalize_email(email),*FORGOT_PASSWORD_EMAIL_LIMIT)
     user=crud_find_user_by_email(email,db)
     if user is not None:
         token,token_hash,expires_at=create_hash_token()
@@ -55,7 +72,10 @@ async def forgot_password(email:EmailStr,background_tasks:BackgroundTasks,db:Ses
     }
 
 @router.post("/resend-verification")
-async def resend_verification(data:EmailRequest,background_tasks:BackgroundTasks,db:Session=Depends(get_db)):
+async def resend_verification(request:Request,data:EmailRequest,background_tasks:BackgroundTasks,db:Session=Depends(get_db)):
+    # This endpoint sends emails, so it gets the same limits as forgot-password.
+    limit_attempts("resend-ip",client_ip(request),*FORGOT_PASSWORD_IP_LIMIT)
+    limit_attempts("resend-email",normalize_email(data.email),*FORGOT_PASSWORD_EMAIL_LIMIT)
     user=crud_find_user_by_email(data.email,db)
     if user is not None and not user.is_verified:
         token,token_hash,expires_at=create_hash_token()
@@ -102,7 +122,8 @@ async def reset_password_page():
     return RESET_PASSWORD_PAGE
 
 @router.post("/reset-password")
-async def reset_password(data:ResetPasswordRequest,db:Session=Depends(get_db)):
+async def reset_password(request:Request,data:ResetPasswordRequest,db:Session=Depends(get_db)):
+    limit_attempts("reset-ip",client_ip(request),*RESET_PASSWORD_IP_LIMIT)
     hash_token=hashlib.sha256(
         data.token.encode()
     ).hexdigest()
@@ -148,12 +169,22 @@ async def get_user(id:int,current_user=Depends(require_admin),db=Depends(get_db)
 async def deleted_user(user_id: int,current_user=Depends(require_admin),db:Session=Depends(get_db)):
     return crud_delete_user(user_id,db)
 @router.post("/login",response_model=RespondeLogin)
-async def Login_users(db:Session=Depends(get_db),data: OAuth2PasswordRequestForm=Depends()):
-    return login_user(db,data)
+async def Login_users(request:Request,db:Session=Depends(get_db),data: OAuth2PasswordRequestForm=Depends()):
+    limit_attempts("login-ip",client_ip(request),*LOGIN_IP_LIMIT)
+    email=normalize_email(data.username)
+    # Too many wrong passwords for this email: refuse before checking.
+    refuse_if_blocked("login-email",email,*LOGIN_FAILED_EMAIL_LIMIT)
+    try:
+        result=login_user(db,data)
+    except HTTPException as error:
+        if error.status_code==401:
+            record_failure("login-email",email,LOGIN_FAILED_EMAIL_LIMIT[1])
+        raise
+    forget("login-email",email)
+    return result
 @router.post("/refresh")
 async def refresh_token(data:RefreshRequest,db:Session=Depends(get_db)):
-    verify_refresh_token(data.refresh_token,db)
-    return revoke_refresh_token(data.refresh_token,db)
+    return rotate_refresh_token(data.refresh_token,db)
 @router.post("/user/{user_id}/avatars")
 async def uploads_user_profile(user_id:int,file:UploadFile=File(...),current_user=Depends(require_admin),db:Session=Depends(get_db)):
     path=None

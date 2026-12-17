@@ -2,6 +2,7 @@ from fastapi import HTTPException
 from datetime import datetime,timezone
 from sqlalchemy.orm import Session
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from app.models import Book,User,Borrowing
 def crud_create_borrowing(borrow,db:Session):
     try:
@@ -27,7 +28,18 @@ def crud_create_borrowing(borrow,db:Session):
             )
         new_borrowing = Borrowing(user_id=borrow.user_id,isbn=borrow.isbn,borrowed_at=now)
         db.add(new_borrowing)
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            # Another request borrowed the same book between our check and
+            # our insert. The unique index in the database stopped it.
+            db.rollback()
+            if db.execute(stmt).scalar_one_or_none() is None:
+                raise
+            raise HTTPException(
+                status_code=409,
+                detail="Book not available"
+            )
         return{
             "message":"Book borrowed successfully"
         }

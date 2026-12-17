@@ -208,6 +208,22 @@ To check the current migration revision:
 
 alembic current
 
+Run "alembic upgrade head" on the production database before (or together with) deploying a version that adds a migration, because the new code needs the new schema.
+
+The migration "one active borrowing per book" adds a unique index on borrowing.isbn for rows with returned_at empty. If it fails, some book already has two open borrowings. Find them with:
+
+SELECT isbn, count(*) FROM borrowing WHERE returned_at IS NULL GROUP BY isbn HAVING count(*) > 1;
+
+Return or delete the extra rows, then run the migration again.
+
+Security Notes
+
+- A book can have only one borrowing that is not returned. The database enforces this with a unique index, so two requests at the same time cannot both borrow the same book (the second one gets 409).
+- Refresh tokens are rotated with one conditional UPDATE. If the same refresh token is sent twice at the same time, only one request succeeds and the other gets 401.
+- Login, forgot password, resend verification, and reset password have rate limits. They are kept in memory, per process, so they reset when the server restarts and are not shared between replicas. Set RATE_LIMIT_ENABLED=false to turn them off.
+- Access tokens carry users.token_version. A password reset raises it, so access tokens issued before the reset stop working.
+- The Dockerfile starts uvicorn with "--proxy-headers --forwarded-allow-ips *" so the rate limits see the real client IP behind the Railway proxy. If the start command is set in the Railway dashboard, use the same options there.
+
 Testing
 
 Run the complete test suite:

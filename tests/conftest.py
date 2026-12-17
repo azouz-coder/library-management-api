@@ -7,6 +7,18 @@ from pathlib import Path
 
 import pytest
 
+from app.rate_limit import limiter
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiter():
+    """The limiter keeps counters in memory, so start every test clean."""
+    limiter.reset()
+
+    yield
+
+    limiter.reset()
+
 
 @pytest.fixture(scope="session", autouse=True)
 def sample_files():
