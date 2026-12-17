@@ -1,12 +1,14 @@
 Library Management API
 
-A backend library management API built with FastAPI and PostgreSQL. This project was developed as part of my journey toward becoming an AI Automation and AI Agent Engineer.
+A backend library management REST API built with FastAPI and PostgreSQL.
 
-The API is deployed on Railway and includes authentication, book management, borrowing workflows, image storage, and email verification.
+This project was developed to demonstrate practical backend engineering skills, including API development, authentication, database management, file storage, testing, containerization, and cloud deployment.
+
+The API is deployed on Railway and provides user authentication, book management, borrowing workflows, image uploads, email verification, and password reset functionality.
 
 Features
 
-Authentication and Users
+Authentication and User Management
 
 - User registration and management
 - JWT authentication
@@ -21,7 +23,9 @@ Books and Borrowings
 - Create, read, update, and delete books
 - Search and filter books
 - Book image uploads
-- Borrowing and returning books
+- Borrowing books
+- Returning borrowed books
+- Borrowing management
 
 Database and Storage
 
@@ -29,27 +33,28 @@ Database and Storage
 - SQLAlchemy ORM
 - Alembic database migrations
 - Persistent file storage for uploaded images
+- Environment-based database configuration
 
 Testing and Deployment
 
 - Automated tests with pytest
 - Docker and Docker Compose
 - Deployment on Railway
+- Persistent storage for uploaded files
 - Environment variables for sensitive configuration
 
 Tech Stack
 
-- Python
-- FastAPI
-- PostgreSQL
-- SQLAlchemy
-- Alembic
-- JWT
-- pytest
-- Docker
-- Docker Compose
-- Resend API
-- Git and GitHub
+- Language: Python
+- Framework: FastAPI
+- Database: PostgreSQL
+- ORM: SQLAlchemy
+- Migrations: Alembic
+- Authentication: JWT
+- Email Service: Resend API
+- Testing: pytest
+- Containerization: Docker and Docker Compose
+- Version Control: Git and GitHub
 
 Project Structure
 
@@ -70,6 +75,7 @@ library-management-api/
 │   ├── security.py
 │   ├── tokens.py
 │   └── users.py
+│
 ├── migrations/
 ├── tests/
 ├── alembic.ini
@@ -81,30 +87,30 @@ library-management-api/
 
 Installation
 
-Clone the repository:
+1. Clone the repository
 
 git clone https://github.com/azouz-coder/library-management-api.git
 cd library-management-api
 
-Create and activate a virtual environment:
-
-Windows:
+2. Create a virtual environment
 
 python -m venv .venv
-.venv\Scripts\activate
 
-Linux / macOS:
+Activate it on Windows:
 
-python -m venv .venv
+.venv\Scripts\Activate.ps1
+
+On Linux or macOS:
+
 source .venv/bin/activate
 
-Install dependencies:
+3. Install dependencies
 
 pip install -r requirements.txt
 
 Environment Variables
 
-Create a ".env" file in the project root.
+Create a ".env" file in the project root and configure the required environment variables.
 
 Example for local development:
 
@@ -122,59 +128,89 @@ EMAIL_FROM=onboarding@resend.dev
 BASE_URL=http://localhost:8000
 STORAGE_DIR=storage
 
-- "SECRET_KEY" is required for authentication and token security.
-- "RESEND_API_KEY" is used to send verification and password reset emails.
-- "EMAIL_FROM" specifies the sender address.
-- "BASE_URL" is used to generate links in emails.
-- "STORAGE_DIR" specifies where uploaded files are stored.
+Environment Variables Description
 
-Never commit your real ".env" file or expose API keys and secrets.
+Variable| Description
+SECRET_KEY| Used for authentication and token security
+DB_HOST| PostgreSQL host
+DB_PORT| PostgreSQL port
+DB_NAME| Database name
+DB_USER| Database username
+DB_PASSWORD| Database password
+RESEND_API_KEY| Resend API key for sending emails
+EMAIL_FROM| Sender email address
+BASE_URL| Base URL used to generate email links
+STORAGE_DIR| Directory used to store uploaded files
 
-Note: Resend's testing domain ("onboarding@resend.dev") is restricted to sending emails to the email address associated with your Resend account. Sending to other recipients requires a verified domain.
+Important Security Notes
+
+- Never commit your real ".env" file.
+- Never expose API keys, database passwords, or secret keys.
+- Use secure and unique credentials in production.
+
+Resend Email Configuration
+
+Resend's testing domain ("onboarding@resend.dev") is restricted to sending emails to the email address associated with your Resend account.
+
+Sending emails to other recipients requires a verified domain.
 
 Database Setup
 
-Create a PostgreSQL database using the settings in your ".env" file.
+Create a PostgreSQL database using the configuration specified in your ".env" file.
 
-Run database migrations:
+Apply database migrations:
 
 alembic upgrade head
 
-Run the API Locally
+Alembic manages database schema changes and keeps the database structure synchronized with the application models.
+
+Running the API Locally
+
+Start the development server:
 
 uvicorn app.main:app --reload
 
-Open the interactive API documentation:
+The API will be available at:
+
+http://127.0.0.1:8000
+
+Interactive API documentation:
 
 http://127.0.0.1:8000/docs
 
-Run with Docker Compose
+Running with Docker Compose
 
 Make sure Docker Desktop is running and your environment variables are configured.
 
-Build and start the services:
+Build and start the services
 
 docker compose up --build -d
 
-View running containers:
+View running containers
 
 docker compose ps
 
-View application logs:
+View application logs
 
 docker compose logs -f api
 
-Stop the services:
+Stop the services
 
 docker compose down
 
 Database Migrations
 
-To apply the latest migrations:
+To apply the latest database migrations:
 
 alembic upgrade head
 
-Run Tests
+To check the current migration revision:
+
+alembic current
+
+Testing
+
+Run the complete test suite:
 
 python -m pytest -v
 
@@ -194,10 +230,30 @@ The deployment includes:
 - Book images and user avatars stored in persistent storage
 - Email verification and password reset using the Resend API
 
-The application uses environment-based configuration so local development and deployment can use different database and storage settings.
+The application uses environment-based configuration, allowing local development and production deployment to use different database and storage settings.
 
-Purpose
+API Documentation
 
-This project helped me develop practical backend engineering skills, including API development, authentication, database management, testing, containerization, deployment, and external API integration.
+FastAPI automatically generates interactive API documentation.
 
-My next learning stages focus on automation tools, webhooks, AI APIs, and building AI agents.
+When running locally:
+
+- Swagger UI: http://127.0.0.1:8000/docs
+
+The deployed API can be accessed through its Railway deployment URL.
+
+Project Purpose
+
+This project helped me develop practical backend engineering skills, including:
+
+- REST API development
+- Authentication and authorization
+- PostgreSQL database management
+- Database migrations
+- File uploads and persistent storage
+- Automated testing
+- Docker containerization
+- Cloud deployment
+- External API integration
+
+My next learning stages focus on automation tools, webhooks, AI APIs, and building practical AI agents.
